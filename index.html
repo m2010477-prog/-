@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clothes Whack-a-Mole</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --primary-color: #4f46e5;
+            --text-color: #1f2937;
+            --success-color: #10b981;
+            --error-color: #ef4444;
+            --hole-color: #d1d5db;
+            --card-bg: #ffffff;
+            --font-main: system-ui, -apple-system, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none; /* Prevent text selection during rapid clicking */
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* --- Header UI --- */
+        header {
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: var(--card-bg);
+            padding: 15px 25px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #6b7280;
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--primary-color);
+        }
+
+        .task-info {
+            text-align: center;
+            flex-grow: 1;
+            padding: 0 15px;
+        }
+
+        .task-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .task-highlight {
+            color: var(--success-color);
+        }
+
+        /* --- Game Grid --- */
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 1 / 1; /* Keep it square */
+        }
+
+        .hole {
+            background-color: var(--hole-color);
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+
+        .hole:active {
+            transform: scale(0.98);
+        }
+
+        /* The Card (Mole) */
+        .card {
+            position: absolute;
+            top: 100%; /* Start hidden below */
+            left: 10%;
+            width: 80%;
+            height: 80%;
+            background: var(--card-bg);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            box-shadow: 0 -4px 6px rgba(0,0,0,0.1);
+            transition: top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Bouncy pop-up */
+            pointer-events: none; /* Prevent clicking unless active class is present */
+        }
+
+        .hole.up .card {
+            top: 10%; /* Pop up position */
+            pointer-events: auto;
+        }
+
+        .card-emoji {
+            font-size: 2.5rem;
+            margin-bottom: 5px;
+        }
+
+        .card-text {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-color);
+            padding: 0 5px;
+        }
+
+        /* Feedback States */
+        .hole.hit .card {
+            background-color: var(--success-color);
+            color: white;
+        }
+        .hole.hit .card-text { color: white; }
+
+        .hole.miss .card {
+            background-color: var(--error-color);
+            color: white;
+        }
+        .hole.miss .card-text { color: white; }
+
+        /* --- Modal / Game Over --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 100;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            max-width: 90%;
+            width: 400px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+            transform: translateY(20px);
+            transition: transform 0.3s;
+        }
+
+        .modal-overlay.active .modal {
+            transform: translateY(0);
+        }
+
+        .modal h2 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--primary-color);
+        }
+
+        .final-score {
+            font-size: 3rem;
+            font-weight: 800;
+            margin: 20px 0;
+            color: var(--text-color);
+        }
+
+        .btn-restart {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            width: 100%;
+        }
+
+        .btn-restart:hover {
+            background-color: #4338ca;
+        }
+        .btn-restart:active {
+            transform: scale(0.95);
+        }
+
+        /* Mobile Optimization */
+        @media (max-width: 400px) {
+            .game-board { gap: 10px; }
+            .card-emoji { font-size: 2rem; }
+            .card-text { font-size: 0.7rem; }
+            header { padding: 10px; }
+            .stat-value { font-size: 1.2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="stat-box">
+            <div class="stat-label">Time</div>
+            <div class="stat-value" id="timer">30</div>
+        </div>
+        
+        <div class="task-info">
+            <div class="task-title">Find the <span class="task-highlight">Clothes</span>!</div>
+            <div style="font-size: 0.8rem; color: #9ca3af; margin-top: 4px;">Avoid non-clothes items</div>
+        </div>
+
+        <div class="stat-box">
+            <div class="stat-label">Score</div>
+            <div class="stat-value" id="score">0</div>
+        </div>
+    </header>
+
+    <div class="game-board" id="gameBoard">
+        <!-- Holes generated by JS -->
+    </div>
+
+    <!-- Game Over Modal -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal">
+            <h2>Time's Up!</h2>
+            <p>Your final classification score:</p>
+            <div class="final-score" id="finalScore">0</div>
+            <button class="btn-restart" onclick="game.start()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Senior Frontend Engineer Implementation Notes:
+         * 1. State Management: Encapsulated in 'game' object to avoid global pollution.
+         * 2. Performance: Uses CSS classes for animations (GPU accelerated) rather than JS intervals for movement.
+         * 3. Logic: Debouncing clicks on specific holes to prevent double-scoring.
+         * 4. Data: Distinct sets for Targets (Clothes) and Distractors (Non-Clothes).
+         */
+
+        const DATA = {
+            targets: [
+                { text: "T-shirt", emoji: "👕" },
+                { text: "Shirt", emoji: "👔" },
+                { text: "Dress", emoji: "👗" },
+                { text: "Skirt", emoji: "👚" }, // Using blouse emoji as skirt is hard to find single emoji, or 👗
+                { text: "Trousers", emoji: "👖" },
+                { text: "Jeans", emoji: "👖" },
+                { text: "Jacket", emoji: "🧥" },
+                { text: "Coat", emoji: "🧥" },
+                { text: "Shoes", emoji: "👟" },
+                { text: "Boots", emoji: "👢" },
+                { text: "Hat", emoji: "🎩" },
+                { text: "Cap", emoji: "🧢" }
+            ],
+            distractors: [
+                { text: "Apple", emoji: "🍎" },
+                { text: "Car", emoji: "🚗" },
+                { text: "Dog", emoji: "🐶" },
+                { text: "Computer", emoji: "💻" },
+                { text: "Banana", emoji: "🍌" },
+                { text: "House", emoji: "🏠" },
+                { text: "Book", emoji: "📚" },
+                { text: "Ball", emoji: "⚽" },
+                { text: "Fish", emoji: "🐟" },
+                { text: "Tree", emoji: "🌳" },
+                { text: "Pizza", emoji: "🍕" },
+                { text: "Watch", emoji: "⌚" } // Trick item! Is it clothes/accessory? Let's count as non-clothes for simplicity or remove. Removing to be safe.
+            ]
+        };
+
+        // Remove Watch to ensure clear distinction
+        DATA.distractors = DATA.distractors.filter(i => i.text !== "Watch");
+
+        class WhackGame {
+            constructor() {
+                this.score = 0;
+                this.timeLeft = 30;
+                this.isPlaying = false;
+                this.lastHole = null;
+                this.timerId = null;
+                this.peepTimeout = null;
+                
+                // DOM Elements
+                this.grid = document.getElementById('gameBoard');
+                this.scoreDisplay = document.getElementById('score');
+                this.timerDisplay = document.getElementById('timer');
+                this.modal = document.getElementById('modalOverlay');
+                this.finalScoreDisplay = document.getElementById('finalScore');
+
+                this.initGrid();
+            }
+
+            initGrid() {
+                this.grid.innerHTML = '';
+                for (let i = 0; i < 9; i++) {
+                    const hole = document.createElement('div');
+                    hole.classList.add('hole');
+                    hole.dataset.index = i;
+                    
+                    // Create the card structure inside
+                    const card = document.createElement('div');
+                    card.classList.add('card');
+                    card.innerHTML = `
+                        <div class="card-emoji"></div>
+                        <div class="card-text"></div>
+                    `;
+                    
+                    hole.appendChild(card);
+                    
+                    // Event Listener with delegation logic handled here
+                    hole.addEventListener('click', (e) => this.handleHoleClick(e, hole));
+                    
+                    this.grid.appendChild(hole);
+                }
+                this.holes = Array.from(document.querySelectorAll('.hole'));
+            }
+
+            randomTime(min, max) {
+                return Math.round(Math.random() * (max - min) + min);
+            }
+
+            randomHole(holes) {
+                const idx = Math.floor(Math.random() * holes.length);
+                const hole = holes[idx];
+                if (hole === this.lastHole) return this.randomHole(holes);
+                this.lastHole = hole;
+                return hole;
+            }
+
+            getRandomItem(isTarget) {
+                const list = isTarget ? DATA.targets : DATA.distractors;
+                return list[Math.floor(Math.random() * list.length)];
+            }
+
+            peep() {
+                if (!this.isPlaying) return;
+
+                const time = this.randomTime(800, 1200); // Spawn rate
+                const displayTime = this.randomTime(1000, 1500); // How long it stays
+                
+                const hole = this.randomHole(this.holes);
+                
+                // 70% chance of target, 30% chance of distractor to keep flow positive
+                const isTarget = Math.random() > 0.3; 
+                const item = this.getRandomItem(isTarget);
+
+                // Render Item
+                const card = hole.querySelector('.card');
+                card.querySelector('.card-emoji').textContent = item.emoji;
+                card.querySelector('.card-text').textContent = item.text;
+                
+                // Store state on the hole element for the click handler
+                hole.dataset.isTarget = isTarget;
+                hole.dataset.clicked = "false"; // Reset click lock
+
+                // Animate In
+                hole.classList.add('up');
+
+                // Schedule Hide
+                this.peepTimeout = setTimeout(() => {
+                    hole.classList.remove('up', 'hit', 'miss');
+                    // If game is still running, schedule next peep
+                    if (this.isPlaying) {
+                        this.peep();
+                    }
+                }, displayTime);
+            }
+
+            handleHoleClick(e, hole) {
+                if (!this.isPlaying || hole.dataset.clicked === "true" || !hole.classList.contains('up')) {
+                    return;
+                }
+
+                // Lock this hole immediately
+                hole.dataset.clicked = "true";
+
+                const isTarget = hole.dataset.isTarget === "true";
+                const card = hole.querySelector('.card');
+
+                if (isTarget) {
+                    // Correct Click
+                    this.score++;
+                    hole.classList.add('hit');
+                    // Optional: Add sound effect here
+                } else {
+                    // Wrong Click
+                    this.score = Math.max(0, this.score - 1); // Prevent negative score
+                    hole.classList.add('miss');
+                }
+
+                this.updateScore();
+                
+                // Force hide slightly earlier on click for snappy feel? 
+                // No, let the animation play out for visual feedback, 
+                // but the 'up' class removal is handled by the timeout in peep().
+                // To make it responsive, we could clear the timeout and set a new short one,
+                // but for this arcade style, letting it finish the pop-down looks smoother.
+            }
+
+            updateScore() {
+                this.scoreDisplay.textContent = this.score;
+                // Visual pop on score
+                this.scoreDisplay.style.transform = "scale(1.2)";
+                setTimeout(() => this.scoreDisplay.style.transform = "scale(1)", 100);
+            }
+
+            start() {
+                // Reset State
+                this.score = 0;
+                this.timeLeft = 30;
+                this.isPlaying = true;
+                this.updateScore();
+                this.timerDisplay.textContent = this.timeLeft;
+                this.modal.classList.remove('active');
+
+                // Clear any existing loops
+                if (this.peepTimeout) clearTimeout(this.peepTimeout);
+                if (this.timerId) clearInterval(this.timerId);
+
+                // Start Loops
+                this.peep();
+                
+                this.timerId = setInterval(() => {
+                    this.timeLeft--;
+                    this.timerDisplay.textContent = this.timeLeft;
+                    
+                    if (this.timeLeft <= 0) {
+                        this.endGame();
+                    }
+                }, 1000);
+            }
+
+            endGame() {
+                this.isPlaying = false;
+                clearInterval(this.timerId);
+                clearTimeout(this.peepTimeout);
+                
+                // Clear board visually
+                this.holes.forEach(h => h.classList.remove('up', 'hit', 'miss'));
+
+                this.finalScoreDisplay.textContent = this.score;
+                this.modal.classList.add('active');
+            }
+        }
+
+        // Initialize Game
+        const game = new WhackGame();
+        
+        // Auto-start for immediate engagement (optional, but good for UX)
+        // game.start(); 
+        // Instead, show the modal immediately as a "Start Screen" or just let them click Play.
+        // Let's trigger the start screen logic by showing the modal initially.
+        document.querySelector('.modal h2').textContent = "Ready?";
+        document.querySelector('.btn-restart').textContent = "Start Game";
+        document.getElementById('finalScore').style.display = 'none'; // Hide score on start
+        document.querySelector('.modal p').textContent = "Click on CLOTHES items only!";
+        game.modal.classList.add('active');
+
+        // Override start button to reset modal text for Game Over
+        const originalStart = game.start.bind(game);
+        game.start = function() {
+            document.getElementById('finalScore').style.display = 'block';
+            document.querySelector('.modal p').textContent = "Your final classification score:";
+            document.querySelector('.btn-restart').textContent = "Play Again";
+            document.querySelector('.modal h2').textContent = "Time's Up!";
+            originalStart();
+        }
+
+    </script>
+</body>
+</html>
